@@ -46,7 +46,7 @@ Anyone can install and use the desktop app, synchronize public data, compute loc
 
 ## Scientific integrity
 
-Repository validation checks the declared schema, integrity hashes, result/index association, metadata, and consecutive coverage. It does not recompute a zero or establish a theorem. A numerical approximation or finite interval recheck is not a proof of the Riemann Hypothesis.
+Repository validation checks the declared schema, integrity hashes, result/index association, candidate-generation provenance, independent Arb-verification metadata, and consecutive coverage. The candidate-generation algorithm may use a backend other than FLINT/Arb; the accepted record must still carry independent Arb verification metadata. Odlyzko–Schönhage records include an explicit algorithm implementation version. Repository validation does not itself recompute a zero or establish a theorem. A numerical approximation or finite interval recheck is not a proof of the Riemann Hypothesis.
 
 ## License
 
