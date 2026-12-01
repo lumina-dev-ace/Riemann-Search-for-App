@@ -1,35 +1,40 @@
 # Repository architecture
 
-The GitHub repository is the only public source for shared progress. The desktop app uses the unauthenticated GitHub API and immutable raw URLs to fetch `data/global_manifest.json` and every referenced range file. It validates schema versions, manifest and file hashes, exact index strings, consecutive coverage, candidate-generation provenance, and independent Arb verification metadata before displaying a live checkpoint.
+The GitHub repository is the only public source for shared progress. Desktop clients fetch the manifest and referenced immutable range records without authentication. They validate schema versions, hashes, exact index strings, consecutive coverage, candidate-generation provenance, and independent Arb verification metadata before displaying a live checkpoint.
 
-Local computation, persistence, and export stay independent of GitHub. A missing or unavailable public manifest cannot overwrite local results. A cached import is shown as cached/stale and cannot authorize a new global continuation until a live refresh succeeds.
+Local computation, persistence, and export remain usable offline and do not depend on the contribution service.
 
 ```text
-Candidate-generation algorithm (e.g. Odlyzko–Schönhage)
-                         |
-                         v
-            independent FLINT/Arb verification
-                         |
-                         v
-             local SQLite and checkpoint
-                         | explicit export or optional submission
-                         v
-                  validated range proposal
-                         |
-                         v
-              repository validation and CI
-                         |
-                         v
-          data/global_manifest.json + data/ranges/
-                         |
-                         v
-       public desktop synchronization and progress site
+Desktop computation (e.g. Odlyzko–Schönhage)
+                 |
+                 v
+       local FLINT/Arb recheck
+                 |
+                 v
+      anonymous HTTPS submission
+                 |
+                 v
+central contribution service (owner-configured GitHub App)
+                 |
+                 v
+independent server FLINT/Arb indexed-zero recomputation
+                 |
+          +------+------+
+          |             |
+       verified      uncertain
+          |             |
+          v             v
+ fast-forward push   private quarantine
+          |
+          v
+data/global_manifest.json + data/ranges/
+          |
+          v
+public desktop synchronization and progress site
 ```
 
-The canonical contract is `data/global_manifest.json`, `data/ranges/`, and versioned schemas under `data/schema/`. The legacy `global/`, `records/`, `schemas/`, `riemann_network/`, and `website/` trees are retired and must not be used by the desktop or site.
+The range contract separates candidate generation from verification. The computation backend and algorithm describe how a candidate was found; `algorithm_version` is required for Odlyzko–Schönhage records. The independent verification method at range and result level must identify Arb. The server recomputes the requested indexed zeros with python-flint/Arb and requires each submitted narrow enclosure to contain the corresponding independently recomputed zero. The public repository validator then checks schema, hashes, and consecutive coverage; it does not itself recompute zeros.
 
-The next network computation starts at `10,000,000,002,278`, following the legacy desktop's latest locally completed index, `10,000,000,002,277`. This starting boundary is not published progress. The current checkpoint remains `null` with no accepted ranges. The validator checks structure and integrity, not the truth of a contributor's numerical claim. Finite numerical work is not a proof of the Riemann Hypothesis.
+The GitHub App is configured once by the repository owner and its private key is held only by the central service. Contributors do not sign in to GitHub. The App receives only repository-scoped Contents write permission and the service uses it to update only `data/ranges/` and `data/global_manifest.json` through a non-forced fast-forward ref update. A concurrent stale publication is rejected rather than overwriting another commit. The canonical manifest remains the only checkpoint authority.
 
-The range contract is algorithm-agnostic. The computation backend and algorithm describe candidate generation; algorithm_version is required for Odlyzko–Schönhage records. The independent verification method at range and result level must identify Arb. This allows a high-throughput OS/FFT candidate engine without weakening the final FLINT/Arb verification requirement. The static repository validator checks metadata, hashes and coverage; it does not itself recompute zeros. This describes the intended data contract and does not claim that the desktop has already implemented OS.
-
-The optional proposal service uses a GitHub App installation credential held only on its server. Public reads, local computation, saving, and export need no account. The service creates proposal branches and pull requests; it cannot merge them or directly update the main checkpoint.
+The configured next index is `10,000,000,002,278`; the global checkpoint remains null until a range is independently verified and published. The legacy local range ending at `10,000,000,002,277` has not been imported as accepted global research. Finite numerical work is not a proof of the Riemann Hypothesis.
