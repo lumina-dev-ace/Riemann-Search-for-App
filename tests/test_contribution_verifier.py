@@ -2,17 +2,22 @@ from __future__ import annotations
 
 import unittest
 
-from flint import acb, arb
+from flint import acb, arb, ctx
 from research_network import seal_document
 from services.contribution_api.verifier import FlintArbVerifier, VerificationRejected
 
 
 def candidate_record(index: int = 1) -> dict:
-    zero = acb.zeta_zero(index)
-    real_mid = zero.real.str(70, radius=False)
-    imag_mid = zero.imag.str(70, radius=False)
-    real_box = (zero.real + arb("0 +/- 1e-25")).str(70)
-    imag_box = (zero.imag + arb("0 +/- 1e-25")).str(70)
+    previous_dps = ctx.dps
+    try:
+        ctx.dps = 100
+        zero = acb.zeta_zero(index)
+        real_mid = zero.real.str(70, radius=False)
+        imag_mid = zero.imag.str(70, radius=False)
+        real_box = (zero.real + arb("0 +/- 1e-25")).str(70)
+        imag_box = (zero.imag + arb("0 +/- 1e-25")).str(70)
+    finally:
+        ctx.dps = previous_dps
     return seal_document({
         "schema_version": 1,
         "record_type": "riemannsearch-zero-range",
