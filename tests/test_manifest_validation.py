@@ -55,6 +55,88 @@ class RepositoryManifestTests(unittest.TestCase):
             finally:
                 validator.ROOT = old_root
 
+    def test_repository_validator_accepts_os_candidates_and_preserves_legacy_records(self):
+        record = {
+            "schema_version": 1,
+            "record_type": "riemannsearch-zero-range",
+            "start_index": "10000000002278",
+            "end_index": "10000000002278",
+            "computation": {
+                "backend": "MPFR + FFTW",
+                "backend_version": "MPFR 4.2 / FFTW 3.3",
+                "algorithm": "Odlyzko–Schönhage",
+                "algorithm_version": "1.0.0",
+                "precision_digits": 160,
+            },
+            "verification": {
+                "method": "FLINT/Arb independent interval recheck",
+                "precision_digits": 320,
+                "status": "certified_interval_rechecked",
+                "interval_verification": True,
+            },
+            "contributor_id": "test-researcher",
+            "submitted_at": "2026-11-28T00:00:00Z",
+            "results": [{
+                "zero_index": "10000000002278",
+                "real_part": "0.5",
+                "imag_part": "123.456",
+                "residual": "1e-120",
+                "verification_residual": "1e-310",
+                "precision_digits": 160,
+                "verification_precision_digits": 320,
+                "verification_status": "certified_interval_rechecked",
+                "verification_method": "FLINT/Arb independent interval recheck",
+                "real_enclosure": "[0.5 +/- 1e-300]",
+                "imag_enclosure": "[123.456 +/- 1e-300]",
+                "certified_interval": True,
+                "computed_at": "2026-11-28T00:00:00Z",
+                "computation_time_ms": "10.5",
+                "verification_time_ms": "2.5",
+            }],
+        }
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            range_dir = root / "data" / "ranges"
+            range_dir.mkdir(parents=True)
+            record_path = range_dir / "os-test.json"
+            old_root = validator.ROOT
+            try:
+                validator.ROOT = root
+                sealed = self.seal(record)
+                raw = json.dumps(sealed, indent=2, ensure_ascii=False, allow_nan=False).encode("utf-8")
+                record_path.write_bytes(raw)
+                reference = {
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                    "contributor_id": "test-researcher",
+                    "start_index": "10000000002278",
+                    "end_index": "10000000002278",
+                }
+                self.assertEqual(validator.validate_record(record_path, reference), (10000000002278, 10000000002278))
+
+                legacy = copy.deepcopy(record)
+                legacy["computation"] = {
+                    "backend": "python-flint/Arb",
+                    "backend_version": "0.9.0 / 3.6.0",
+                    "algorithm": "legacy indexed zero batch",
+                    "precision_digits": 160,
+                }
+                sealed_legacy = self.seal(legacy)
+                legacy_raw = json.dumps(sealed_legacy, indent=2, ensure_ascii=False, allow_nan=False).encode("utf-8")
+                record_path.write_bytes(legacy_raw)
+                reference["sha256"] = hashlib.sha256(legacy_raw).hexdigest()
+                self.assertEqual(validator.validate_record(record_path, reference), (10000000002278, 10000000002278))
+
+                record["computation"].pop("algorithm_version")
+                sealed_missing_version = self.seal(record)
+                missing_version_raw = json.dumps(sealed_missing_version, indent=2, ensure_ascii=False, allow_nan=False).encode("utf-8")
+                record_path.write_bytes(missing_version_raw)
+                reference["sha256"] = hashlib.sha256(missing_version_raw).hexdigest()
+                with self.assertRaisesRegex(ValueError, "algorithm_version"):
+                    validator.validate_record(record_path, reference)
+            finally:
+                validator.ROOT = old_root
+
     def test_website_uses_manifest_and_uninitialized_copy(self):
         script = (ROOT / "progress" / "app.js").read_text(encoding="utf-8")
         self.assertIn("commits?path=data%2Fglobal_manifest.json&sha=main", script)
@@ -63,6 +145,8 @@ class RepositoryManifestTests(unittest.TestCase):
         self.assertIn("cache: \"no-store\"", script)
         self.assertIn("parseJsonNoDuplicateKeys", script)
         self.assertIn("validateRecordFile", script)
+        self.assertIn("requiresAlgorithmVersion", script)
+        self.assertNotIn('computation.backend || "").toLowerCase().includes("flint")', script)
         self.assertIn("setInterval(() => { if (!document.hidden) render(); }, 5 * 60 * 1000)", script)
         self.assertNotIn("innerHTML", script)
 
