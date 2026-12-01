@@ -11,7 +11,7 @@ This public repository is the single source of shared RiemannSearch progress. Th
 - Global completed checkpoint: `null`.
 - Accepted ranges: `0`.
 
-The first required index is the next starting boundary for this network, not a completed result. It follows the legacy desktop's latest locally completed index, `10,000,000,002,277`. Earlier local results have not been imported as accepted global records. No global progress is claimed until valid, consecutive, Arb-rechecked result records are accepted by maintainers.
+The first required index is the next starting boundary for this network, not a completed result. It follows the legacy desktop's latest locally completed index, `10,000,000,002,277`. Earlier local results have not been imported as accepted global records. No global progress is claimed until a valid, consecutive range has passed independent server-side FLINT/Arb indexed-zero verification and has been published to the canonical manifest.
 
 ## Canonical layout
 
