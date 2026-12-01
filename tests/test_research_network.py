@@ -155,6 +155,28 @@ class ResearchNetworkTests(unittest.TestCase):
         with self.assertRaisesRegex(ManifestValidationError, "end_index"):
             validate_research_record(seal_document(fabricated_endpoint))
 
+    def test_odlyzko_schoenhage_candidate_backend_is_compatible_with_arb_verification(self):
+        record = valid_record(count=1)
+        record["computation"].update({
+            "backend": "MPFR + FFTW",
+            "backend_version": "MPFR 4.2 / FFTW 3.3",
+            "algorithm": "Odlyzko–Schönhage",
+            "algorithm_version": "1.0.0",
+        })
+        record = seal_document(record)
+        self.assertEqual(validate_research_record(record), (FIRST, FIRST))
+
+    def test_odlyzko_schoenhage_requires_an_explicit_algorithm_version(self):
+        record = valid_record(count=1)
+        record["computation"].update({
+            "backend": "MPFR + FFTW",
+            "backend_version": "MPFR 4.2 / FFTW 3.3",
+            "algorithm": "Odlyzko–Schönhage",
+        })
+        record = seal_document(record)
+        with self.assertRaisesRegex(ManifestValidationError, "algorithm_version"):
+            validate_research_record(record)
+
     def test_failed_verification_cannot_enter_a_publishable_range(self):
         record = valid_record(count=1)
         record["results"][0]["verification_status"] = "failed"
