@@ -420,12 +420,13 @@ class GitHubAutoPublisher:
         if imported.branch != branch:
             raise ServiceConfigurationError("Public synchronization and automatic publication resolved different branches")
 
-        branch_path = f"/repos/{REPOSITORY}/git/ref/heads/{urllib.parse.quote(branch, safe='')}"
-        refs_before = self.api.request("GET", branch_path, None)
+        branch_ref_path = f"/repos/{REPOSITORY}/git/ref/heads/{urllib.parse.quote(branch, safe='')}"
+        branch_update_path = f"/repos/{REPOSITORY}/git/refs/heads/{urllib.parse.quote(branch, safe='')}"
+        refs_before = self.api.request("GET", branch_ref_path, None)
         head_sha = (refs_before.get("object") or {}).get("sha")
         if not isinstance(head_sha, str) or len(head_sha) not in (40, 64):
             raise ResearchNetworkError("GitHub returned an invalid canonical branch head")
-        refs_after = self.api.request("GET", branch_path, None)
+        refs_after = self.api.request("GET", branch_ref_path, None)
         if (refs_after.get("object") or {}).get("sha") != head_sha:
             raise SubmissionConflict("The canonical branch changed during validation; synchronize and retry")
 
@@ -504,7 +505,7 @@ class GitHubAutoPublisher:
         # fast-forward update; a concurrent publisher wins and stale writes fail.
         self._app_request(
             "PATCH",
-            branch_path,
+            branch_update_path,
             {"sha": commit_sha, "force": False},
             repo_id,
         )
