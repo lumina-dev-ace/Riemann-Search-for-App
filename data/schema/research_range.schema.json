@@ -14,9 +14,19 @@
       "type": "object", "additionalProperties": false,
       "required": ["backend", "backend_version", "algorithm", "precision_digits"],
       "properties": {
-        "backend": { "type": "string", "minLength": 1 },
+        "backend": {
+          "type": "string", "minLength": 1,
+          "description": "Numerical arithmetic or runtime backend used for candidate generation; it may differ from the independent Arb verification backend."
+        },
         "backend_version": { "type": "string", "minLength": 1 },
-        "algorithm": { "type": "string", "minLength": 1 },
+        "algorithm": {
+          "type": "string", "minLength": 1,
+          "description": "Candidate-generation algorithm, for example Odlyzko–Schönhage."
+        },
+        "algorithm_version": {
+          "type": "string", "minLength": 1,
+          "description": "Implementation version. Required by semantic validators for Odlyzko–Schönhage records; optional for older schema-version-1 records."
+        },
         "precision_digits": { "type": "integer", "minimum": 2 }
       }
     },
