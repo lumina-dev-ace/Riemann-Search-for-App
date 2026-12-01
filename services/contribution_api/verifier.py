@@ -12,11 +12,15 @@ from typing import Any, Mapping
 
 from flint import acb, arb, ctx
 
-from research_network import ManifestValidationError, seal_document
+from research_network import ManifestValidationError, ResearchNetworkError, seal_document
 
 
 class VerificationRejected(ManifestValidationError):
-    """A submitted range could not be independently verified."""
+    """A submitted range failed a deterministic numerical acceptance rule."""
+
+
+class VerificationUnavailable(ResearchNetworkError):
+    """The independent numerical verifier could not complete safely."""
 
 
 class FlintArbVerifier:
@@ -77,7 +81,7 @@ class FlintArbVerifier:
                 try:
                     zeros = list(acb.zeta_zeros(start, len(results)))
                 except Exception as exc:
-                    raise VerificationRejected(
+                    raise VerificationUnavailable(
                         f"FLINT/Arb could not independently recompute this indexed range: {exc}"
                     ) from exc
                 if len(zeros) != len(results):
