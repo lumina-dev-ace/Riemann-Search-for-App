@@ -11,6 +11,8 @@ def candidate_record(index: int = 1) -> dict:
     zero = acb.zeta_zero(index)
     real_mid = zero.real.str(70, radius=False)
     imag_mid = zero.imag.str(70, radius=False)
+    real_box = (zero.real + arb("0 +/- 1e-25")).str(70)
+    imag_box = (zero.imag + arb("0 +/- 1e-25")).str(70)
     return seal_document({
         "schema_version": 1,
         "record_type": "riemannsearch-zero-range",
@@ -41,8 +43,8 @@ def candidate_record(index: int = 1) -> dict:
             "verification_precision_digits": 160,
             "verification_status": "certified_interval_rechecked",
             "verification_method": "client-claimed Arb recheck",
-            "real_enclosure": f"{real_mid} +/- 1e-30",
-            "imag_enclosure": f"{imag_mid} +/- 1e-30",
+            "real_enclosure": real_box,
+            "imag_enclosure": imag_box,
             "certified_interval": True,
             "computed_at": "2026-12-01T00:00:00Z",
             "computation_time_ms": "1.0",
