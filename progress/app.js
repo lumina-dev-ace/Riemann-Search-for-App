@@ -146,7 +146,13 @@ async function validateRecordFile(reference) {
   if (record.schema_version !== 1 || record.record_type !== "riemannsearch-zero-range" || !Array.isArray(record.results) || !record.results.length) throw new Error(`Research record schema is invalid (${expectedPath})`);
   const computation = record.computation || {};
   const verification = record.verification || {};
-  if ((!String(computation.backend || "").toLowerCase().includes("flint") && !String(computation.backend || "").toLowerCase().includes("arb")) || !computation.backend_version || !computation.algorithm || !Number.isInteger(computation.precision_digits) || computation.precision_digits < 2) throw new Error(`Computation metadata is invalid (${expectedPath})`);
+  const backend = typeof computation.backend === "string" ? computation.backend.trim() : "";
+  const backendVersion = typeof computation.backend_version === "string" ? computation.backend_version.trim() : "";
+  const algorithm = typeof computation.algorithm === "string" ? computation.algorithm.trim() : "";
+  const normalizedAlgorithm = algorithm.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const requiresAlgorithmVersion = normalizedAlgorithm.includes("odlyzko") && normalizedAlgorithm.includes("schonhage");
+  const algorithmVersion = computation.algorithm_version;
+  if (!backend || !backendVersion || !algorithm || (algorithmVersion !== undefined && (typeof algorithmVersion !== "string" || !algorithmVersion.trim())) || (requiresAlgorithmVersion && !algorithmVersion) || !Number.isInteger(computation.precision_digits) || computation.precision_digits < 2) throw new Error(`Computation metadata is invalid (${expectedPath})`);
   if (!String(verification.method || "").toLowerCase().includes("arb") || !Number.isInteger(verification.precision_digits) || verification.precision_digits < 2 || !ALLOWED_STATUS.has(verification.status) || typeof verification.interval_verification !== "boolean") throw new Error(`Verification metadata is invalid (${expectedPath})`);
   const first = validIndex(record.start_index, "Record start_index");
   const last = validIndex(record.end_index, "Record end_index");
