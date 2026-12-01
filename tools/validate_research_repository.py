@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,6 +55,12 @@ def index(value, label: str) -> int:
     return number
 
 
+def algorithm_requires_version(algorithm: str) -> bool:
+    normalized = unicodedata.normalize("NFKD", algorithm)
+    normalized = re.sub(r"[^a-z0-9]", "", normalized.encode("ascii", "ignore").decode("ascii").casefold())
+    return "odlyzko" in normalized and "schonhage" in normalized
+
+
 def validate_record(path: Path, reference: dict) -> tuple[int, int]:
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != reference["sha256"]:
@@ -62,11 +69,19 @@ def validate_record(path: Path, reference: dict) -> tuple[int, int]:
     verify_hash(record, f"record {path.name}")
     if record.get("schema_version") != 1 or record.get("record_type") != "riemannsearch-zero-range":
         fail(f"unsupported research record schema: {path.name}")
-    computation = record.get("computation") or {}
-    verification = record.get("verification") or {}
-    if "flint" not in str(computation.get("backend", "")).casefold() and "arb" not in str(computation.get("backend", "")).casefold():
-        fail(f"record is not from the FLINT/Arb backend: {path.name}")
-    if "arb" not in str(verification.get("method", "")).casefold():
+    computation = record.get("computation")
+    verification = record.get("verification")
+    if not isinstance(computation, dict) or not isinstance(verification, dict):
+        fail(f"record is missing computation or verification metadata: {path.name}")
+    for field in ("backend", "backend_version", "algorithm"):
+        if not isinstance(computation.get(field), str) or not computation[field].strip():
+            fail(f"record has invalid computation.{field}: {path.name}")
+    algorithm_version = computation.get("algorithm_version")
+    if "algorithm_version" in computation and (not isinstance(algorithm_version, str) or not algorithm_version.strip()):
+        fail(f"record has invalid computation.algorithm_version: {path.name}")
+    if algorithm_requires_version(computation["algorithm"]) and algorithm_version is None:
+        fail(f"Odlyzko–Schönhage record is missing computation.algorithm_version: {path.name}")
+    if not isinstance(verification.get("method"), str) or "arb" not in verification["method"].casefold():
         fail(f"record has no Arb verification method: {path.name}")
     results = record.get("results")
     if not isinstance(results, list) or not results:
