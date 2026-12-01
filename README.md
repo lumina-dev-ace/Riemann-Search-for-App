@@ -42,7 +42,7 @@ The Pages workflow publishes after a maintainer-approved change reaches `main`; 
 
 ## Access and contributions
 
-Anyone can install and use the desktop app, synchronize public data, compute locally, save results, and export JSON without a GitHub account. In-app submissions are optional: a configured GitHub App service authenticates contributors, validates submissions, and opens reviewable pull requests. The service keeps its private key on the server and cannot merge a proposal or advance the checkpoint. Maintainers review and accept a consecutive range through repository review and CI. See [publishing](docs/PUBLISHING.md), [contributing](docs/CONTRIBUTING.md), and [security](SECURITY.md).
+Anyone can install and use the desktop app, synchronize public data, compute locally, save results, and export JSON without a GitHub account. In-app research submissions are also anonymous: contributors do not sign in to GitHub. A central service, configured once by the repository owner, independently recomputes each indexed zero with FLINT/Arb and automatically publishes a valid consecutive range using a GitHub App held only on the server. Uncertain numerical submissions are quarantined; invalid submissions do not advance the checkpoint. See [publishing](docs/PUBLISHING.md), [contributing](docs/CONTRIBUTING.md), and the [contribution service setup](services/contribution_api/README.md).
 
 ## Scientific integrity
 
