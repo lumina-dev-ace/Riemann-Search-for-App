@@ -17,6 +17,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+import unicodedata
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -145,6 +146,13 @@ def _require_nonempty_text(value: Any, label: str) -> str:
     return value
 
 
+def _algorithm_requires_version(algorithm: str) -> bool:
+    """Require explicit implementation provenance for Odlyzko–Schönhage records."""
+    normalized = unicodedata.normalize("NFKD", algorithm)
+    normalized = re.sub(r"[^a-z0-9]", "", normalized.encode("ascii", "ignore").decode("ascii").casefold())
+    return "odlyzko" in normalized and "schonhage" in normalized
+
+
 def _verify_document_integrity(document: Mapping[str, Any], label: str) -> None:
     integrity = document.get("integrity")
     if not isinstance(integrity, dict) or integrity.get("algorithm") != "sha256":
@@ -170,11 +178,17 @@ def validate_research_record(record: Mapping[str, Any]) -> Tuple[int, int]:
     results = record.get("results")
     if not isinstance(computation, dict) or not isinstance(verification, dict):
         raise ManifestValidationError("Research record is missing computation or verification metadata")
-    backend = _require_nonempty_text(computation.get("backend"), "Computation backend").casefold()
-    if "flint" not in backend and "arb" not in backend:
-        raise ManifestValidationError("Only FLINT/Arb-backed numerical records are eligible for global publication")
+    # Candidate-generation arithmetic may use a backend other than FLINT/Arb.
+    # The independent verification fields below, not the candidate backend name,
+    # establish the required Arb recheck.
+    _require_nonempty_text(computation.get("backend"), "Computation backend")
     _require_nonempty_text(computation.get("backend_version"), "Backend version")
-    _require_nonempty_text(computation.get("algorithm"), "Numerical algorithm")
+    algorithm = _require_nonempty_text(computation.get("algorithm"), "Numerical algorithm")
+    if "algorithm_version" in computation:
+        _require_nonempty_text(computation.get("algorithm_version"), "Algorithm version")
+    algorithm_version = computation.get("algorithm_version")
+    if _algorithm_requires_version(algorithm) and algorithm_version is None:
+        raise ManifestValidationError("Odlyzko–Schönhage records require an explicit algorithm_version")
     _require_nonempty_text(verification.get("method"), "Verification method")
     if "arb" not in verification["method"].casefold():
         raise ManifestValidationError("Global publication requires recorded Arb verification")
@@ -393,6 +407,9 @@ def build_research_record(
         "submitted_at": submitted_at or datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "results": results,
     }
+    algorithm_version = experiment.get("algorithm_version")
+    if algorithm_version is not None:
+        record["computation"]["algorithm_version"] = str(algorithm_version)
     return seal_document(record)
 
 
