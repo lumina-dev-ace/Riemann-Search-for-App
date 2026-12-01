@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from flint import acb
+from flint import acb, arb
 from research_network import seal_document
 from services.contribution_api.verifier import FlintArbVerifier, VerificationRejected
 
