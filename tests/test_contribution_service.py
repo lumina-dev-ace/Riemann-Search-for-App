@@ -182,7 +182,7 @@ class ContributionServiceTests(unittest.TestCase):
             self.assertFalse(config["authentication_required"])
             self.assertNotIn("github_app_client_id", config)
             self.assertNotIn("authorization_url", config)
-            self.assertEqual(config["publication_mode"], "disabled")
+            self.assertEqual(config["publication_mode"], "automatic_after_independent_arb_verification")
 
     def test_anonymous_contribution_needs_no_github_or_service_session(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -262,7 +262,9 @@ class ContributionServiceTests(unittest.TestCase):
             publisher = GitHubAutoPublisher(
                 settings, api=api, public_reader=FakeReader(), verifier=FakeVerifier()
             )
-            result = publisher.submit(valid_record(), "anonymous-test")
+            from unittest.mock import patch
+            with patch("services.contribution_api.app.jwt.encode", return_value="test-app-jwt"):
+                result = publisher.submit(valid_record(), "anonymous-test")
             self.assertEqual(result["status"], "accepted")
             self.assertEqual(result["publication"], "published")
             self.assertEqual(result["global_checkpoint_index"], str(FIRST))
