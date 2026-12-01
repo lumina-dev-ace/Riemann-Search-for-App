@@ -2,22 +2,23 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from research_network import initial_manifest, seal_document
+from research_network import ImportedCheckpoint, initial_manifest, seal_document
 from services.contribution_api.app import (
     GitHubApi,
-    GitHubProposalPublisher,
+    GitHubAutoPublisher,
+    SQLiteQuarantineStore,
     SQLiteRateLimiter,
-    SessionSigner,
     Settings,
     SubmissionConflict,
+    anonymous_contributor_id,
     create_app,
+    submission_fingerprint,
 )
+from services.contribution_api.verifier import FlintArbVerifier
 
 
 FIRST = 10_000_000_002_278
@@ -30,9 +31,10 @@ def valid_record(start: int = FIRST) -> dict:
         "start_index": str(start),
         "end_index": str(start),
         "computation": {
-            "backend": "python-flint/Arb",
+            "backend": "MPFR + FFTW",
             "backend_version": "test fixture",
-            "algorithm": "indexed zeta zero batch",
+            "algorithm": "Odlyzko–Schönhage",
+            "algorithm_version": "test-1",
             "precision_digits": 160,
         },
         "verification": {
@@ -73,6 +75,22 @@ class FakeLimiter:
         return self.allow_result
 
 
+class FakeQuarantineStore:
+    def __init__(self):
+        self.items = {}
+
+    def save(self, submission_id, contributor_id, record, reason):
+        self.items[submission_id] = {
+            "contributor_id": contributor_id, "record": record, "reason": reason
+        }
+
+    def get(self, submission_id):
+        item = self.items.get(submission_id)
+        if not item:
+            return None
+        return {"submission_id": submission_id, "status": "quarantined", "reason": item["reason"]}
+
+
 class FakeGitHubApi:
     def __init__(self):
         self.calls = []
@@ -80,26 +98,22 @@ class FakeGitHubApi:
     def request(self, method, path, token, body=None):
         self.calls.append((method, path, token, body))
         if method == "POST" and path.endswith("/access_tokens"):
-            expires = (datetime.now(timezone.utc) + timedelta(minutes=50)).isoformat().replace("+00:00", "Z")
-            return {"token": "installation-token", "expires_at": expires}
+            return {"token": "installation-token", "expires_at": "2099-01-01T00:00:00Z"}
         if method == "GET" and path == "/repos/lumina-dev-ace/Riemann-Search-for-App":
             return {"id": 731, "owner": {"login": "lumina-dev-ace"}, "default_branch": "main"}
         if method == "GET" and path.endswith("/git/ref/heads/main"):
             return {"object": {"sha": "a" * 40}}
         if method == "GET" and path.endswith("/git/commits/" + "a" * 40):
             return {"tree": {"sha": "b" * 40}}
-        if method == "GET" and "/pulls?" in path:
-            return []
         if method == "POST" and path.endswith("/git/blobs"):
-            return {"sha": "c" * 40 if len([x for x in self.calls if x[1].endswith("/git/blobs")]) == 1 else "d" * 40}
+            blob_count = len([call for call in self.calls if call[1].endswith("/git/blobs")])
+            return {"sha": "c" * 40 if blob_count == 1 else "d" * 40}
         if method == "POST" and path.endswith("/git/trees"):
             return {"sha": "e" * 40}
         if method == "POST" and path.endswith("/git/commits"):
             return {"sha": "f" * 40}
-        if method == "POST" and path.endswith("/git/refs"):
-            return {}
-        if method == "POST" and path.endswith("/pulls"):
-            return {"html_url": "https://github.com/lumina-dev-ace/Riemann-Search-for-App/pull/999"}
+        if method == "PATCH" and path.endswith("/git/refs/heads/main"):
+            return {"ref": "refs/heads/main", "object": {"sha": "f" * 40}}
         raise AssertionError(f"Unexpected GitHub API request: {method} {path}")
 
 
@@ -108,137 +122,168 @@ class FakeReader:
         self.manifest = manifest or initial_manifest(FIRST, initialized_at="2026-11-14T00:00:00Z")
 
     def fetch_latest_manifest(self):
-        from research_network import ImportedCheckpoint
         return ImportedCheckpoint(self.manifest, "a" * 40, "main", None, None, "2026-11-14T00:00:00Z")
+
+
+class FakeVerifier:
+    method = "python-flint/0.9.0 Arb test verifier"
+    precision_digits = 320
+
+    def attest(self, record):
+        updated = dict(record)
+        updated["results"] = [dict(row) for row in record["results"]]
+        updated["verification"] = {
+            "method": self.method,
+            "precision_digits": self.precision_digits,
+            "status": "certified_interval_rechecked",
+            "interval_verification": True,
+        }
+        for row in updated["results"]:
+            row["verification_method"] = self.method
+            row["verification_precision_digits"] = self.precision_digits
+            row["verification_status"] = "certified_interval_rechecked"
+            row["certified_interval"] = True
+            row["verification_residual"] = "1e-300"
+        return seal_document(updated)
 
 
 class FakePublisher:
     def __init__(self):
         self.calls = []
 
-    def submit(self, record, contributor):
-        self.calls.append((record, contributor))
-        return {"url": "https://github.com/example/pull/1", "branch": "riemannsearch/contribution-test"}
+    def submit(self, record, contributor_id):
+        self.calls.append((record, contributor_id))
+        return {
+            "status": "accepted",
+            "publication": "published",
+            "commit_sha": "a" * 40,
+            "global_checkpoint_index": str(FIRST),
+        }
 
 
 class ContributionServiceTests(unittest.TestCase):
-    def settings(self, database_path="/tmp/contribution-tests.sqlite3"):
+    def settings(self, database_path=":memory:"):
         return Settings(
-            github_app_client_id="Iv1.test-client",
             github_app_id="123",
             github_installation_id="456",
             github_private_key="test-only-not-used",
-            session_signing_key="s" * 48,
+            service_secret="s" * 48,
             rate_limit_database=database_path,
+            verification_precision_digits=320,
+            max_range_results=128,
         )
 
-    def test_public_service_config_requires_no_sign_in(self):
+    def test_public_config_requires_no_contributor_sign_in(self):
         app = create_app(Settings())
         with TestClient(app) as client:
-            self.assertEqual(client.get("/health").json(), {"status": "ok", "contributions_enabled": False})
+            self.assertEqual(client.get("/health").json()["contributions_enabled"], False)
             config = client.get("/v1/config").json()
             self.assertEqual(config["repository"], "lumina-dev-ace/Riemann-Search-for-App")
-            self.assertFalse(config["contributions_enabled"])
+            self.assertFalse(config["authentication_required"])
+            self.assertNotIn("github_app_client_id", config)
+            self.assertNotIn("authorization_url", config)
+            self.assertEqual(config["publication_mode"], "disabled")
 
-    def test_optional_session_exchange_and_proposal_require_github_app_sign_in(self):
+    def test_anonymous_contribution_needs_no_github_or_service_session(self):
         with tempfile.TemporaryDirectory() as directory:
-            settings = self.settings(str(Path(directory) / "rate.sqlite3"))
-            api = FakeGitHubApi()
-            api.request = lambda method, path, token, body=None: (
-                {"id": 42, "login": "researcher"}
-                if method == "GET" and path == "/user" and token == "ghu_test_access"
-                else (_ for _ in ()).throw(AssertionError((method, path, token)))
-            )
+            settings = self.settings(str(Path(directory) / "service.sqlite3"))
             limiter = FakeLimiter()
             publisher = FakePublisher()
-            app = create_app(settings, github_api=api, rate_limiter=limiter, publisher=publisher)
+            quarantine = FakeQuarantineStore()
+            app = create_app(settings, rate_limiter=limiter, publisher=publisher, quarantine_store=quarantine)
             with TestClient(app) as client:
-                self.assertEqual(client.post("/v1/contributions", json={"record": valid_record()}).status_code, 401)
-                bad = client.post("/v1/session", json={"github_user_access_token": "ghp_not_a_user_token"})
-                self.assertEqual(bad.status_code, 401)
-                signed_in = client.post("/v1/session", json={"github_user_access_token": "ghu_test_access"})
-                self.assertEqual(signed_in.status_code, 200)
-                payload = signed_in.json()
-                self.assertEqual(payload["login"], "researcher")
-                self.assertNotIn("ghu_test_access", signed_in.text)
-                result = client.post(
-                    "/v1/contributions",
-                    headers={"Authorization": "Bearer " + payload["session_token"]},
-                    json={"record": valid_record()},
-                )
-                self.assertEqual(result.status_code, 200)
-                self.assertEqual(result.json()["status"], "proposal_created")
-                self.assertEqual(publisher.calls[0][1], {"id": 42, "login": "researcher"})
-                self.assertTrue(any(call[0].startswith("submit-user:") for call in limiter.calls))
+                config = client.get("/v1/config").json()
+                self.assertTrue(config["contributions_enabled"])
+                self.assertFalse(config["authentication_required"])
+                response = client.post("/v1/contributions", json={"record": valid_record()})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["status"], "accepted")
+                self.assertTrue(publisher.calls[0][1].startswith("anonymous-"))
+                self.assertTrue(any(call[0].startswith("address:") for call in limiter.calls))
+                self.assertEqual(client.post("/v1/session", json={}).status_code, 404)
 
-    def test_rate_limit_denial_and_oversized_submission_are_rejected(self):
+    def test_rate_limit_and_oversized_anonymous_submission_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
-            settings = self.settings(str(Path(directory) / "rate.sqlite3"))
-            api = FakeGitHubApi()
-            api.request = lambda method, path, token, body=None: {"id": 42, "login": "researcher"}
+            settings = self.settings(str(Path(directory) / "service.sqlite3"))
             limiter = FakeLimiter(allow=False)
-            app = create_app(settings, github_api=api, rate_limiter=limiter, publisher=FakePublisher())
+            app = create_app(settings, rate_limiter=limiter, publisher=FakePublisher())
             with TestClient(app) as client:
-                self.assertEqual(client.post("/v1/session", json={"github_user_access_token": "ghu_test"}).status_code, 429)
+                self.assertEqual(client.post("/v1/contributions", json={"record": valid_record()}).status_code, 429)
 
             limiter = FakeLimiter()
-            app = create_app(settings, github_api=api, rate_limiter=limiter, publisher=FakePublisher())
-            signer = app.state.signer
-            token = signer.issue(42, "researcher")
+            app = create_app(settings, rate_limiter=limiter, publisher=FakePublisher())
             with TestClient(app) as client:
                 response = client.post(
                     "/v1/contributions",
-                    headers={"Authorization": "Bearer " + token},
                     content=b"{" + b" " * (4 * 1024 * 1024) + b"}",
                 )
                 self.assertEqual(response.status_code, 413)
-
-    def test_sessions_are_signed_expiring_and_not_personal_tokens(self):
-        signer = SessionSigner("k" * 48, ttl_seconds=60)
-        token = signer.issue(8, "user", now=100)
-        claims = signer.verify(token, now=159)
-        self.assertEqual(claims["sub"], "8")
-        self.assertEqual(claims["login"], "user")
-        with self.assertRaises(ValueError):
-            signer.verify(token, now=160)
-        with self.assertRaises(ValueError):
-            signer.verify(token + "x", now=101)
 
     def test_sqlite_rate_limiter_is_persistent_and_separates_keys(self):
         with tempfile.TemporaryDirectory() as directory:
             path = str(Path(directory) / "rate.sqlite3")
             first = SQLiteRateLimiter(path, b"r" * 32)
-            self.assertTrue(first.allow("user:42", 1))
-            self.assertFalse(first.allow("user:42", 1))
+            self.assertTrue(first.allow("address:127.0.0.1", 1))
+            self.assertFalse(first.allow("address:127.0.0.1", 1))
             second = SQLiteRateLimiter(path, b"r" * 32)
-            self.assertFalse(second.allow("user:42", 1))
-            self.assertTrue(second.allow("ip:127.0.0.1", 1))
+            self.assertFalse(second.allow("address:127.0.0.1", 1))
+            self.assertTrue(second.allow("address:127.0.0.2", 1))
 
-    def test_github_app_proposal_updates_only_review_branch_not_main(self):
+    def test_quarantine_store_persists_uncertain_submissions(self):
         with tempfile.TemporaryDirectory() as directory:
-            settings = self.settings(str(Path(directory) / "rate.sqlite3"))
+            path = str(Path(directory) / "service.sqlite3")
+            store = SQLiteQuarantineStore(path)
+            store.save("a" * 64, "anonymous-test", valid_record(), "Arb enclosure mismatch")
+            reopened = SQLiteQuarantineStore(path)
+            item = reopened.get("a" * 64)
+            self.assertEqual(item["status"], "quarantined")
+            self.assertIn("enclosure mismatch", item["reason"])
+
+    def test_anonymous_contributor_id_is_pseudonymous_and_stable_per_address(self):
+        first = anonymous_contributor_id("192.0.2.10", "x" * 48)
+        second = anonymous_contributor_id("192.0.2.10", "x" * 48)
+        other = anonymous_contributor_id("192.0.2.11", "x" * 48)
+        self.assertEqual(first, second)
+        self.assertNotEqual(first, other)
+        self.assertNotIn("192.0.2.10", first)
+
+    def test_submission_fingerprint_ignores_server_assigned_identity_and_timestamp(self):
+        record = valid_record()
+        first = submission_fingerprint(record)
+        record["contributor_id"] = "anonymous-other"
+        record["submitted_at"] = "2026-12-01T00:00:00Z"
+        record = seal_document({key: value for key, value in record.items() if key != "integrity"})
+        self.assertEqual(first, submission_fingerprint(record))
+
+    def test_github_app_publishes_directly_to_main_after_verification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = self.settings(str(Path(directory) / "service.sqlite3"))
             api = FakeGitHubApi()
-            reader = FakeReader()
-            publisher = GitHubProposalPublisher(settings, api=api, public_reader=reader)
-            with patch("services.contribution_api.app.jwt.encode", return_value="app-jwt"):
-                result = publisher.submit(valid_record(), {"id": 42, "login": "researcher"})
-            self.assertTrue(result["url"].endswith("/pull/999"))
+            publisher = GitHubAutoPublisher(
+                settings, api=api, public_reader=FakeReader(), verifier=FakeVerifier()
+            )
+            result = publisher.submit(valid_record(), "anonymous-test")
+            self.assertEqual(result["status"], "accepted")
+            self.assertEqual(result["publication"], "published")
+            self.assertEqual(result["global_checkpoint_index"], str(FIRST))
             methods = [(method, path) for method, path, _token, _body in api.calls]
-            self.assertIn(("POST", "/repos/lumina-dev-ace/Riemann-Search-for-App/git/refs"), methods)
-            self.assertIn(("POST", "/repos/lumina-dev-ace/Riemann-Search-for-App/pulls"), methods)
-            self.assertFalse(any(method == "PATCH" for method, _ in methods))
-            ref_body = next(body for method, path, _token, body in api.calls if method == "POST" and path.endswith("/git/refs"))
-            self.assertTrue(ref_body["ref"].startswith("refs/heads/riemannsearch/contribution-"))
+            self.assertIn(("PATCH", "/repos/lumina-dev-ace/Riemann-Search-for-App/git/refs/heads/main"), methods)
+            self.assertFalse(any("/pulls" in path for _method, path in methods))
+            self.assertFalse(any(method == "POST" and path.endswith("/git/refs") for method, path in methods))
             token_request = next(body for method, path, _token, body in api.calls if path.endswith("/access_tokens"))
             self.assertEqual(token_request["repository_ids"], [731])
-            self.assertEqual(token_request["permissions"], {"contents": "write", "pull_requests": "write"})
+            self.assertEqual(token_request["permissions"], {"contents": "write"})
+            update_body = next(body for method, path, _token, body in api.calls if method == "PATCH")
+            self.assertFalse(update_body["force"])
 
     def test_stale_or_nonconsecutive_record_is_rejected_before_any_write(self):
         api = FakeGitHubApi()
-        publisher = GitHubProposalPublisher(self.settings(), api=api, public_reader=FakeReader())
+        publisher = GitHubAutoPublisher(
+            self.settings(), api=api, public_reader=FakeReader(), verifier=FakeVerifier()
+        )
         with self.assertRaises(SubmissionConflict):
-            publisher.submit(valid_record(FIRST + 1), {"id": 42, "login": "researcher"})
-        self.assertFalse(any(method == "POST" for method, _path, _token, _body in api.calls))
+            publisher.submit(valid_record(FIRST + 1), "anonymous-test")
+        self.assertFalse(any(method in ("POST", "PATCH") for method, _path, _token, _body in api.calls))
 
 
 if __name__ == "__main__":
