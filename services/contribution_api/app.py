@@ -682,8 +682,13 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc))
         except ServiceConfigurationError:
             raise HTTPException(status_code=503, detail="The owner-configured GitHub publisher is temporarily unavailable")
-        except ResearchNetworkError as exc:
-            raise HTTPException(status_code=502, detail=str(exc))
+        except ResearchNetworkError:
+            # Keep internal exception messages out of public responses. The
+            # underlying cause may contain request/response or stack details.
+            raise HTTPException(
+                status_code=502,
+                detail="The research publication service encountered an internal error; nothing was published",
+            )
         return result
 
     @app.get("/v1/submissions/{submission_id}")
