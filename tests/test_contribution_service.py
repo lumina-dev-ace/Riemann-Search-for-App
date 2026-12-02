@@ -216,8 +216,42 @@ class ContributionServiceTests(unittest.TestCase):
                 response = client.post(
                     "/v1/contributions",
                     content=b"{" + b" " * (4 * 1024 * 1024) + b"}",
+                    headers={"Content-Type": "application/json"},
                 )
                 self.assertEqual(response.status_code, 413)
+
+    def test_duplicate_json_keys_are_rejected_before_publication(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = self.settings(str(Path(directory) / "service.sqlite3"))
+            publisher = FakePublisher()
+            app = create_app(
+                settings,
+                rate_limiter=FakeLimiter(),
+                publisher=publisher,
+                quarantine_store=FakeQuarantineStore(),
+            )
+            with TestClient(app) as client:
+                response = client.post(
+                    "/v1/contributions",
+                    content='{"record": {}, "record": {}}',
+                    headers={"Content-Type": "application/json"},
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(publisher.calls, [])
+
+    def test_non_json_content_type_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = self.settings(str(Path(directory) / "service.sqlite3"))
+            publisher = FakePublisher()
+            app = create_app(settings, rate_limiter=FakeLimiter(), publisher=publisher)
+            with TestClient(app) as client:
+                response = client.post(
+                    "/v1/contributions",
+                    content='{"record": {}}',
+                    headers={"Content-Type": "text/plain"},
+                )
+                self.assertEqual(response.status_code, 415)
+                self.assertEqual(publisher.calls, [])
 
     def test_sqlite_rate_limiter_is_persistent_and_separates_keys(self):
         with tempfile.TemporaryDirectory() as directory:
