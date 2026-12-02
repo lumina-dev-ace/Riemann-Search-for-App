@@ -21,7 +21,7 @@ from services.contribution_api.app import (
 from services.contribution_api.verifier import FlintArbVerifier
 
 
-FIRST = 10_000_000_002_278
+FIRST = 10_000_000_000_000
 
 
 def valid_record(start: int = FIRST) -> dict:
