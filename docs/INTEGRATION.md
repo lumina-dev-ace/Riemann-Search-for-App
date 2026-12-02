@@ -18,6 +18,6 @@ The GitHub App must never be embedded in the desktop executable. The public read
 
 ## Current network state
 
-The canonical manifest starts at `10,000,000,002,278`, has a null global checkpoint, and has no accepted ranges. The preceding local result at `10,000,000,002,277` is not represented as globally published research. The desktop must not silently import or promote local records into global coverage.
+The canonical manifest starts at `10,000,000,000,000`, has a null global checkpoint, and has no accepted ranges. The local results ending at `10,000,000,002,277` are not represented as globally published research and do not move the approved boundary. The desktop must not silently import or promote local records into global coverage.
 
 The repository validator checks structure, declared verification metadata, content hashes, and consecutive coverage. The server independently recomputes indexed zeros before publication. Neither finite numerical computation nor interval rechecking proves the Riemann Hypothesis.
