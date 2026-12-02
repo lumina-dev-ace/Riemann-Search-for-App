@@ -35,11 +35,14 @@ jobs:
           python tools/validate_website.py
           node --check progress/app.js
       - uses: actions/configure-pages@v6
+        with:
+          enablement: true
       - name: Assemble site with canonical public data
         run: |
           mkdir -p public/data
           cp -R progress/. public/
           cp -R data/. public/data/
+          printf '{"commit":"%s","branch":"%s"}\n' "$GITHUB_SHA" "$GITHUB_REF_NAME" > public/data/source_commit.json
       - uses: actions/upload-pages-artifact@v5
         with:
           path: public
