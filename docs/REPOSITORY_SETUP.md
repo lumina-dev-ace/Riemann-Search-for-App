@@ -1,59 +1,37 @@
-# One-time repository setup
+# Repository setup
 
-The repository contains validation and security workflows, a static dashboard, and a preliminary data-network scaffold. Some repository-level settings require an owner to configure them in GitHub Settings.
+## Public access
 
-## 1. Enable GitHub Pages
+The repository is public. Reading the global manifest and accepted range records, synchronizing research, running local computations, saving results, and exporting data do not require a GitHub account or token. Ordinary researchers never configure GitHub credentials.
 
-1. Open the repository **Settings**.
-2. Select **Pages** under **Code and automation**.
-3. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-4. Open **Actions** and inspect the latest **Deploy research dashboard** run.
+## Protect the canonical branch
 
-The workflow uses the official Pages actions and minimal deployment permissions. The initial Pages site must be enabled by a repository owner. Once enabled, qualifying pushes can deploy the static dashboard.
+Configure a ruleset for `main` with these controls:
 
-## 2. Protect the main branch
+- Require pull requests for ordinary repository changes.
+- Require the successful **validate canonical manifest and ranges** status check.
+- Block force pushes and branch deletion.
+- Restrict bypass actors. The only non-human bypass should be the dedicated RiemannSearch GitHub App described in [Automatic publication](PUBLISHING.md), and only because it must append a verified range and advance the manifest using a non-forced fast-forward update.
+- Do not grant this bypass to contributors, the desktop application, or personal access tokens.
 
-Under **Settings → Rules → Rulesets** (or **Settings → Branches**), create a ruleset targeting `main`.
+The GitHub App must be installed only on `lumina-dev-ace/Riemann-Search-for-App` and granted repository Contents read/write. It must not receive Actions, Pull requests, administration, or user-account permissions. Its private key and installation credentials belong only in the contribution service's secret manager.
 
-Recommended rules:
+## GitHub Pages
 
-- Require a pull request before merging.
-- Require the `Validate research data / validate` status check after confirming its exact name in a completed workflow run.
-- Block force pushes.
-- Block branch deletion.
-- Require conversation resolution.
-- Require CODEOWNERS review when a second trusted maintainer is available.
+Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. The Pages workflow validates the canonical manifest and accepted ranges before publishing the `progress/` site. It runs after validated changes reach `main`, or by explicit `workflow_dispatch`.
 
-Do not require an approval count of one while the repository has only one maintainer; authors cannot approve their own pull requests. Keep bypass rights restricted to the owner and use them sparingly.
+## Security controls
 
-## 3. Enable security features
+Enable Dependabot alerts and security updates, secret scanning and push protection, and private vulnerability reporting where available. Keep Actions' default token permissions read-only. CodeQL runs for Python and JavaScript on `main`, `hardening/**`, and `codex/**` changes.
 
-Under **Settings → Code security and analysis**, enable the available options for:
+## Automatic contribution service
 
-- Dependabot alerts.
-- Dependabot security updates.
-- Secret scanning and push protection, where available for the repository.
-- Private vulnerability reporting.
+The service is optional for local computation and public synchronization. Once deployed and configured, contributors submit anonymously over HTTPS. The service validates the record, independently recomputes the indexed zeros using FLINT/Arb, and automatically publishes only a valid consecutive range. No maintainer approval is required for each submission, and the service does not open a pull request for routine research data.
 
-The repository includes a CodeQL workflow and Dependabot configuration. Those workflows do not replace repository-level security settings.
+The server-side GitHub App is the only GitHub write credential. Do not put its private key, installation token, service secret, or any PAT in the desktop application or repository. See [Automatic publication and owner setup](PUBLISHING.md).
 
-## 4. Workflow permissions
+Use durable storage for the service's SQLite rate-limit and quarantine database. Keep a single service instance while using SQLite; do not horizontally scale it without migrating to a shared transactional database. The service fails closed if required configuration, verification, or GitHub publication is unavailable.
 
-Under **Settings → Actions → General**, keep the default workflow token permission read-only where possible. Individual workflows request only the permissions they need. The Pages workflow needs Pages write and OIDC token permissions for deployment; validation and CodeQL do not need repository write access.
+## Current research boundary
 
-## 5. Public use and contributions
-
-Public research browsing and synchronization are intended to work without a GitHub account or personal access token. A GitHub credential must not be required for normal application use. Contributions and publication are separate workflows and must be protected by review or a secure server-side publishing service.
-
-## 6. Current integration blocker
-
-The final desktop implementation handoff describes a manifest-and-range format:
-
-- `data/global_manifest.json`
-- `data/ranges/`
-- `data/schema/`
-- `progress/`
-
-This repository currently contains an earlier `global/checkpoint.json` and `records/` contract. These formats are not interchangeable. The desktop integration phase must migrate the repository to one canonical contract before the application can use it for authoritative global progress or publish app-generated research.
-
-The approved first required index is 10,000,000,000,000. It is not a completed research result. Keep the global checkpoint uninitialized until genuine consecutive verified records are accepted.
+The canonical manifest sets `first_required_index` to `10,000,000,000,000`, leaves `global_checkpoint_index` null, and contains no accepted ranges. The first-required index is a network boundary, not a completed result. The prior local range ending at `10,000,000,002,277` has not been accepted into the public network and does not advance the network boundary.
