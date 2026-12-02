@@ -1,0 +1,36 @@
+# RiemannSearch anonymous contribution API.
+# This paid, disk-backed service is intentionally separate from the desktop app.
+# Render Blueprint creation/planning does not deploy it; owner approval is required.
+services:
+  - type: web
+    name: riemannsearch-contribution-api
+    runtime: python
+    plan: starter
+    region: singapore
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: python -m pip install --upgrade pip && python -m pip install -r services/contribution_api/requirements.txt
+    startCommand: uvicorn services.contribution_api.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    numInstances: 1
+    disk:
+      name: contribution-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: RIEMANNSEARCH_GITHUB_APP_ID
+        sync: false
+      - key: RIEMANNSEARCH_GITHUB_INSTALLATION_ID
+        sync: false
+      - key: RIEMANNSEARCH_GITHUB_APP_PRIVATE_KEY
+        sync: false
+      - key: RIEMANNSEARCH_SERVICE_SECRET
+        generateValue: true
+      - key: RIEMANNSEARCH_RATE_LIMIT_DATABASE
+        value: /var/data/contribution-service.sqlite3
+      - key: RIEMANNSEARCH_VERIFICATION_PRECISION_DIGITS
+        value: "320"
+      - key: RIEMANNSEARCH_MAX_RANGE_RESULTS
+        value: "128"
