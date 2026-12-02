@@ -73,7 +73,7 @@ For a local run, install `services/contribution_api/requirements.txt` and execut
 uvicorn services.contribution_api.app:app --host 0.0.0.0 --port 8000
 ```
 
-Expose the service only over HTTPS. Configure trusted-proxy handling for the hosting platform so `request.client.host` resolves to the actual client address; do not trust arbitrary client-supplied forwarded headers. Keep one instance while using SQLite. The service bounds request bodies and permits only one active verification per instance; excess submissions receive a retryable 503 rather than creating an unbounded CPU work queue.
+Expose the service only over HTTPS. The supplied Render Blueprint sets `RIEMANNSEARCH_TRUST_CLOUDFLARE_CLIENT_IP=true`; the API then uses the edge-provided `CF-Connecting-IP` header and validates it as an IP address. It deliberately ignores caller-controlled `X-Forwarded-For`. For a different hosting provider, leave this setting false unless that provider documents a client-IP header that its trusted edge overwrites; adapt and test the trust boundary before enabling it. Keep one instance while using SQLite. The service bounds request bodies and permits only one active verification per instance; excess submissions receive a retryable 503 rather than creating an unbounded CPU work queue.
 
 Check:
 
