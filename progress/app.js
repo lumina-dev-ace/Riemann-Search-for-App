@@ -137,7 +137,7 @@ async function validateRecordFile(reference) {
     if (cached.start !== reference.start_index || cached.end !== reference.end_index || cached.status !== reference.verification_status || cached.contributor !== reference.contributor_id) throw new Error(`Cached research-record metadata does not match ${expectedPath}`);
     return;
   }
-  const response = await fetch(`https://raw.githubusercontent.com/${REPOSITORY}/${currentManifestCommit}/${expectedPath}`, { cache: "no-store", headers: { Accept: "application/json" } });
+  const response = await fetch(expectedPath, { cache: "no-store", headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error(`A referenced research record is missing (${expectedPath})`);
   const bytes = await readBoundedBody(response);
   if (await sha256(bytes) !== reference.sha256) throw new Error(`Research record integrity failed (${expectedPath})`);
@@ -185,17 +185,19 @@ async function validateRecordFile(reference) {
 }
 
 async function fetchLatestManifest() {
-  const query = `https://api.github.com/repos/${REPOSITORY}/commits?path=data%2Fglobal_manifest.json&sha=main&per_page=1`;
-  const { value: commits } = await fetchJson(query);
-  const commit = Array.isArray(commits) && commits[0] && commits[0].sha;
+  // The Pages artifact contains the manifest, its range files, and the exact
+  // source commit from one validated Git revision. Same-origin reads avoid
+  // GitHub's unauthenticated API rate limit for public dashboard visitors.
+  const [manifestResult, sourceResult] = await Promise.all([
+    fetchJson("data/global_manifest.json"),
+    fetchJson("data/source_commit.json"),
+  ]);
+  const commit = sourceResult.value && sourceResult.value.commit;
   if (typeof commit !== "string" || !/^[0-9a-f]{40,64}$/.test(commit)) {
-    const error = new Error("No published global manifest commit was found in the repository");
-    error.status = 404;
-    throw error;
+    throw new Error("The published progress site has no valid source commit metadata");
   }
   currentManifestCommit = commit;
-  const { value: manifest } = await fetchJson(`https://raw.githubusercontent.com/${REPOSITORY}/${commit}/data/global_manifest.json?refresh=${Date.now()}`);
-  return { manifest, commit };
+  return { manifest: manifestResult.value, commit };
 }
 
 async function validateManifest(manifest) {
