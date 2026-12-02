@@ -72,7 +72,8 @@ def validate() -> None:
         'cache: "no-store"',
         "textContent",
         "global_manifest.json",
-        "raw.githubusercontent.com/${REPOSITORY}/${currentManifestCommit}/",
+        "data/source_commit.json",
+        "fetch(expectedPath",
         "validateRecordFile",
     ):
         if required not in script:
