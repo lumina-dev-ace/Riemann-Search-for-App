@@ -162,7 +162,7 @@ class FakePublisher:
 
 
 class ContributionServiceTests(unittest.TestCase):
-    def settings(self, database_path=":memory:"):
+    def settings(self, database_path=":memory:", trust_cloudflare=False):
         return Settings(
             github_app_id="123",
             github_installation_id="456",
@@ -171,6 +171,7 @@ class ContributionServiceTests(unittest.TestCase):
             rate_limit_database=database_path,
             verification_precision_digits=320,
             max_range_results=128,
+            trust_cloudflare_client_ip=trust_cloudflare,
         )
 
     def test_public_config_requires_no_contributor_sign_in(self):
@@ -282,6 +283,38 @@ class ContributionServiceTests(unittest.TestCase):
                 self.assertEqual(publisher.calls, [])
             finally:
                 app.state.verification_slot.release()
+
+    def test_render_client_ip_uses_edge_header_not_spoofable_forwarded_for(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = self.settings(
+                str(Path(directory) / "service.sqlite3"), trust_cloudflare=True
+            )
+            limiter = FakeLimiter()
+            app = create_app(settings, rate_limiter=limiter, publisher=FakePublisher())
+            with TestClient(app) as client:
+                response = client.post(
+                    "/v1/contributions",
+                    json={"record": valid_record()},
+                    headers={
+                        "CF-Connecting-IP": "203.0.113.10",
+                        "X-Forwarded-For": "198.51.100.77",
+                    },
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(("address:203.0.113.10", 20, 3600), limiter.calls)
+                self.assertNotIn(("address:198.51.100.77", 20, 3600), limiter.calls)
+
+    def test_render_client_ip_mode_fails_closed_without_edge_header(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = self.settings(
+                str(Path(directory) / "service.sqlite3"), trust_cloudflare=True
+            )
+            publisher = FakePublisher()
+            app = create_app(settings, rate_limiter=FakeLimiter(), publisher=publisher)
+            with TestClient(app) as client:
+                response = client.post("/v1/contributions", json={"record": valid_record()})
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(publisher.calls, [])
 
     def test_sqlite_rate_limiter_is_persistent_and_separates_keys(self):
         with tempfile.TemporaryDirectory() as directory:
