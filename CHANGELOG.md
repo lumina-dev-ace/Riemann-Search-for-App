@@ -8,7 +8,7 @@ Notable changes to the public research-network repository.
 - Retained PR #1's security workflow, CodeQL analysis, Dependabot, issue forms, support guidance, and security policy.
 - Updated CI and Pages paths for `data/`, `progress/`, and the canonical validators.
 - Added the optional server-side GitHub App automatic-publication service; it remains disabled until the repository owner configures and deploys it.
-- The original planning boundary was 10 trillion; the current canonical network boundary is 10,000,000,002,278, immediately after the legacy desktop's latest local result. No local result is treated as globally accepted.
+- The owner-approved canonical network boundary remains 10 trillion. The later legacy desktop range ending at 10,000,000,002,277 remains local-only and does not advance global coverage.
 
 ## 2026-11-14 — repository hardening
 
