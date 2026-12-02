@@ -14,3 +14,10 @@ Notable changes to the public research-network repository.
 
 - Added CodeQL security analysis, Dependabot updates, structured issue forms, and repository guidance.
 - Updated validation and Pages workflows with minimal permissions and concurrency controls.
+
+## 2026-12-02 — service hardening
+
+- Added strict duplicate-key JSON rejection and streaming request-size enforcement.
+- Bounded active numerical verification to prevent unbounded CPU work queues.
+- Added trusted Render edge client-IP handling and tests.
+- Added a paid, persistent-disk Render Blueprint; deployment remains pending owner configuration and approval.
