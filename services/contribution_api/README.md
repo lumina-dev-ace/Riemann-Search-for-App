@@ -43,7 +43,7 @@ python -m pip install -r services/contribution_api/requirements.txt
 uvicorn services.contribution_api.app:app --host 0.0.0.0 --port 8000
 ```
 
-Deploy behind HTTPS with durable storage. The SQLite implementation is intended for one service instance; use a shared transactional database before horizontal scaling. Configure trusted proxy handling so address-based rate limiting sees real client addresses.
+Deploy behind HTTPS with durable storage. The SQLite implementation is intended for one service instance; use a shared transactional database before horizontal scaling. The supplied Render Blueprint enables `RIEMANNSEARCH_TRUST_CLOUDFLARE_CLIENT_IP` and uses the edge-provided `CF-Connecting-IP` header, which the API validates. It ignores caller-supplied `X-Forwarded-For`. On another host, keep that setting disabled unless the platform documents a trusted client-IP header that its edge overwrites; test the trust boundary before enabling it.
 
 ## API
 
