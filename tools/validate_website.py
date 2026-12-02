@@ -63,6 +63,11 @@ def validate() -> None:
         if not resolved.is_file():
             fail(f"missing local progress asset: {asset}")
     script = (SITE / "app.js").read_text(encoding="utf-8")
+    pages_workflow = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+    if "public/data/source_commit.json" not in pages_workflow or "GITHUB_SHA" not in pages_workflow:
+        fail("Pages workflow must publish source-commit metadata with the canonical data snapshot")
+    if "enablement: true" not in pages_workflow:
+        fail("Pages workflow must enable GitHub Pages when the owner permits it")
     missing_hooks = sorted(set(ELEMENT_IDS.findall(script)) - set(parser.ids))
     if missing_hooks:
         fail("JavaScript references missing HTML IDs: " + ", ".join(missing_hooks))
