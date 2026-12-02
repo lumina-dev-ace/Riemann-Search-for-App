@@ -35,6 +35,7 @@ from research_network import (
     ManifestValidationError,
     ResearchNetworkError,
     canonical_json_bytes,
+    parse_json_bytes,
     seal_document,
     serialize_document,
     validate_manifest,
@@ -537,6 +538,8 @@ def create_app(
     app.state.quarantine_store = quarantine_store
     app.state.publisher = publisher
     app.state.verifier = None
+    # Keep expensive indexed-zero verification bounded even during bursts.
+    app.state.verification_slot = threading.BoundedSemaphore(value=1)
     app.state.enabled = False
 
     if settings.enabled:
@@ -606,22 +609,39 @@ def create_app(
         require_enabled()
         ip = request.client.host if request.client else "unknown"
         limit("address:" + ip, MAX_SUBMISSIONS_PER_ADDRESS_PER_WINDOW)
-        body = await request.body()
-        if len(body) > MAX_BODY_BYTES:
-            raise HTTPException(status_code=413, detail="Contribution exceeds the 4 MiB request limit")
+        content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json":
+            raise HTTPException(status_code=415, detail="Content-Type must be application/json")
+
+        # Consume the ASGI stream with a hard cap. Checking Content-Length alone
+        # is insufficient because chunked requests may omit that header.
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > MAX_BODY_BYTES:
+                raise HTTPException(status_code=413, detail="Contribution exceeds the 4 MiB request limit")
+            body.extend(chunk)
         try:
-            payload = json.loads(body)
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            raise HTTPException(status_code=400, detail="Invalid contribution JSON")
+            payload = parse_json_bytes(bytes(body))
+        except ManifestValidationError as exc:
+            raise HTTPException(status_code=400, detail="Invalid contribution JSON") from exc
         if not isinstance(payload, dict) or not isinstance(payload.get("record"), dict):
             raise HTTPException(status_code=400, detail="A research-range record is required")
 
         contributor_id = anonymous_contributor_id(ip, settings.service_secret)
         try:
             from starlette.concurrency import run_in_threadpool
-            result = await run_in_threadpool(
-                app.state.publisher.submit, payload["record"], contributor_id
-            )
+            if not app.state.verification_slot.acquire(blocking=False):
+                raise HTTPException(
+                    status_code=503,
+                    detail="The independent verification service is at capacity; retry shortly",
+                    headers={"Retry-After": "30"},
+                )
+            try:
+                result = await run_in_threadpool(
+                    app.state.publisher.submit, payload["record"], contributor_id
+                )
+            finally:
+                app.state.verification_slot.release()
         except VerificationRejected as exc:
             submission_id = submission_fingerprint(payload["record"])
             if app.state.quarantine_store is not None:
