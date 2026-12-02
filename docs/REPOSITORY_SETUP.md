@@ -34,4 +34,4 @@ Use durable storage for the service's SQLite rate-limit and quarantine database.
 
 ## Current research boundary
 
-The canonical manifest currently sets `first_required_index` to `10,000,000,002,278`, leaves `global_checkpoint_index` null, and contains no accepted ranges. The first-required index is a network boundary, not a completed result. The prior local range ending at `10,000,000,002,277` has not been accepted into the public network and must not be represented as globally published research.
+The canonical manifest sets `first_required_index` to `10,000,000,000,000`, leaves `global_checkpoint_index` null, and contains no accepted ranges. The first-required index is a network boundary, not a completed result. The prior local range ending at `10,000,000,002,277` has not been accepted into the public network and does not advance the network boundary.
