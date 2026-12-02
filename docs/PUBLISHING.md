@@ -87,4 +87,4 @@ Check:
 
 ## Current network boundary
 
-The configured first-required index remains `10,000,000,002,278`. The global checkpoint remains null until the first independently verified range is published. The legacy local range ending at `10,000,000,002,277` has not been imported as public accepted research.
+The configured first-required index remains `10,000,000,000,000`. The global checkpoint remains null until the first independently verified range beginning at that index is published. The legacy local range ending at `10,000,000,002,277` has not been imported as public accepted research and does not move the network boundary.
