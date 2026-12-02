@@ -253,6 +253,36 @@ class ContributionServiceTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 415)
                 self.assertEqual(publisher.calls, [])
 
+    def test_chunked_request_is_capped_without_content_length(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = self.settings(str(Path(directory) / "service.sqlite3"))
+            publisher = FakePublisher()
+            app = create_app(settings, rate_limiter=FakeLimiter(), publisher=publisher)
+            chunks = iter((b'{"record":', b" " * (4 * 1024 * 1024), b"}"))
+            with TestClient(app) as client:
+                response = client.post(
+                    "/v1/contributions",
+                    content=chunks,
+                    headers={"Content-Type": "application/json", "Transfer-Encoding": "chunked"},
+                )
+                self.assertEqual(response.status_code, 413)
+                self.assertEqual(publisher.calls, [])
+
+    def test_busy_verifier_rejects_new_work_without_queueing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = self.settings(str(Path(directory) / "service.sqlite3"))
+            publisher = FakePublisher()
+            app = create_app(settings, rate_limiter=FakeLimiter(), publisher=publisher)
+            self.assertTrue(app.state.verification_slot.acquire(blocking=False))
+            try:
+                with TestClient(app) as client:
+                    response = client.post("/v1/contributions", json={"record": valid_record()})
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(response.headers.get("retry-after"), "30")
+                self.assertEqual(publisher.calls, [])
+            finally:
+                app.state.verification_slot.release()
+
     def test_sqlite_rate_limiter_is_persistent_and_separates_keys(self):
         with tempfile.TemporaryDirectory() as directory:
             path = str(Path(directory) / "rate.sqlite3")
