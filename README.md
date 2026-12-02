@@ -20,7 +20,7 @@ The first required index is the next starting boundary for this network, not a c
 - `data/schema/`: versioned manifest and result schemas.
 - `progress/`: static view of the manifest and referenced records.
 - `research_network.py`: public read, validation, and export functions used by the optional service.
-- `services/contribution_api/`: optional GitHub App proposal service; disabled until maintainers configure and deploy it.
+- `services/contribution_api/`: optional GitHub App automatic contribution service; disabled until the repository owner configures and deploys it.
 - `tools/` and `tests/`: repository validation and bounded regression checks.
 
 The obsolete `global/`, `records/`, `schemas/`, `riemann_network/`, and `website/` formats are removed from this migration branch. Do not reintroduce a competing checkpoint representation.
@@ -38,7 +38,7 @@ python tools/validate_website.py
 node --check progress/app.js
 ```
 
-The Pages workflow publishes after a maintainer-approved change reaches `main`; it has explicit deployment permissions and can also be run manually.
+The Pages workflow validates and publishes the public progress site after a change reaches `main`, including automatically accepted research ranges; it can also be run manually.
 
 ## Access and contributions
 
