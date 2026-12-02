@@ -688,7 +688,7 @@ def create_app(
             raise HTTPException(
                 status_code=502,
                 detail="The research publication service encountered an internal error; nothing was published",
-            )
+            ) from None
         return result
 
     @app.get("/v1/submissions/{submission_id}")
