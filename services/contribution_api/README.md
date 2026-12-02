@@ -6,7 +6,7 @@ This service is the single server-side GitHub integration for the RiemannSearch 
 
 Contributors do not need GitHub accounts, GitHub Device Flow, personal access tokens, or individual service sessions. They POST a research range to `/v1/contributions` without an Authorization header.
 
-The service rate-limits by client address, assigns a pseudonymous contributor ID, validates the record, and independently recomputes its indexed zeros with python-flint/Arb. It accepts only narrow submitted enclosures that contain the server-recomputed Arb zeros. Client verification labels and residuals are not trusted; server verification metadata and residuals replace them.
+The service enforces a 4 MiB streaming request-body limit, requires JSON, rejects duplicate JSON keys, rate-limits by client address, and assigns a pseudonymous contributor ID. It validates the record and independently recomputes its indexed zeros with python-flint/Arb. It accepts only narrow submitted enclosures that contain the server-recomputed Arb zeros. Client verification labels and residuals are not trusted; server verification metadata and residuals replace them. Expensive verification is bounded to one active submission per service instance; excess requests receive HTTP 503 with `Retry-After` rather than accumulating an unbounded work queue.
 
 A valid consecutive range is published through one non-forced fast-forward update to the canonical branch. No proposal branch, pull request, manual approval, or contributor GitHub sign-in is involved. A duplicate retry is idempotent. Failed numerical comparisons are stored in a bounded, time-limited quarantine and are never published. If verification or GitHub is unavailable, the API fails closed.
 
