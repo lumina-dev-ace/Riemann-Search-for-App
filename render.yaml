@@ -26,6 +26,8 @@ services:
         sync: false
       - key: RIEMANNSEARCH_GITHUB_APP_PRIVATE_KEY
         sync: false
+      - key: RIEMANNSEARCH_TRUST_CLOUDFLARE_CLIENT_IP
+        value: "true"
       - key: RIEMANNSEARCH_SERVICE_SECRET
         generateValue: true
       - key: RIEMANNSEARCH_RATE_LIMIT_DATABASE
