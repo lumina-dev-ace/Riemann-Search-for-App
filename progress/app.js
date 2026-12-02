@@ -5,7 +5,6 @@ const MAX_DOCUMENT_BYTES = 16 * 1024 * 1024;
 const INDEX_LIMIT = 10n ** 37n;
 const ALLOWED_STATUS = new Set(["verified", "certified_interval_rechecked"]);
 const validatedRecordCache = new Map();
-let currentManifestCommit = null;
 let renderInFlight = false;
 const el = (id) => document.getElementById(id);
 
@@ -196,7 +195,6 @@ async function fetchLatestManifest() {
   if (typeof commit !== "string" || !/^[0-9a-f]{40,64}$/.test(commit)) {
     throw new Error("The published progress site has no valid source commit metadata");
   }
-  currentManifestCommit = commit;
   return { manifest: manifestResult.value, commit };
 }
 
