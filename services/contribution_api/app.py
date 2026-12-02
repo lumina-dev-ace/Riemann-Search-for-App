@@ -10,6 +10,7 @@ import base64
 import copy
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import sqlite3
@@ -85,6 +86,7 @@ class Settings:
     rate_limit_database: str = ""
     verification_precision_digits: int = 320
     max_range_results: int = 128
+    trust_cloudflare_client_ip: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -105,6 +107,9 @@ class Settings:
             ),
             verification_precision_digits=_env_int("RIEMANNSEARCH_VERIFICATION_PRECISION_DIGITS", 320),
             max_range_results=_env_int("RIEMANNSEARCH_MAX_RANGE_RESULTS", 128),
+            trust_cloudflare_client_ip=os.environ.get(
+                "RIEMANNSEARCH_TRUST_CLOUDFLARE_CLIENT_IP", "false"
+            ).strip().casefold() in {"1", "true", "yes"},
         )
 
     @property
@@ -245,6 +250,20 @@ def submission_fingerprint(record: Mapping[str, Any]) -> str:
     for key in ("integrity", "contributor_id", "submitted_at"):
         payload.pop(key, None)
     return hashlib.sha256(canonical_json_bytes(payload)).hexdigest()
+
+
+def client_address(request: Request, *, trust_cloudflare: bool = False) -> str:
+    """Resolve the client IP without trusting caller-controlled X-Forwarded-For."""
+    if trust_cloudflare:
+        forwarded = request.headers.get("cf-connecting-ip", "").strip()
+        try:
+            return str(ipaddress.ip_address(forwarded))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="The trusted edge did not provide a valid CF-Connecting-IP address",
+            ) from exc
+    return request.client.host if request.client else "unknown"
 
 
 def anonymous_contributor_id(address: str, service_secret: str) -> str:
@@ -607,7 +626,7 @@ def create_app(
     @app.post("/v1/contributions")
     async def submit_contribution(request: Request):
         require_enabled()
-        ip = request.client.host if request.client else "unknown"
+        ip = client_address(request, trust_cloudflare=settings.trust_cloudflare_client_ip)
         limit("address:" + ip, MAX_SUBMISSIONS_PER_ADDRESS_PER_WINDOW)
         content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         if content_type != "application/json":
