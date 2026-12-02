@@ -70,6 +70,16 @@ class FlintArbVerifierTests(unittest.TestCase):
         self.assertTrue(row["certified_interval"])
         self.assertNotEqual(row["verification_method"], "client-claimed Arb recheck")
 
+    def test_independently_recomputes_the_approved_first_global_index(self):
+        first_global_index = 10_000_000_000_000
+        record = candidate_record(first_global_index)
+        verifier = FlintArbVerifier(precision_digits=320)
+        result = verifier.attest(record)
+        self.assertEqual(result["start_index"], str(first_global_index))
+        self.assertEqual(result["end_index"], str(first_global_index))
+        self.assertEqual(result["verification"]["precision_digits"], 320)
+        self.assertTrue(result["results"][0]["certified_interval"])
+
     def test_wrong_index_location_is_rejected_even_when_client_claims_arb(self):
         record = candidate_record(1)
         second_zero = acb.zeta_zero(2)
