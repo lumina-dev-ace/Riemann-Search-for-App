@@ -1,11 +1,10 @@
-# Contributing research data
+# Contributing
 
-1. Keep an untouched backup of your local RiemannSearch database.
-2. Export a research record using the published schema.
-3. Check the contributor pseudonym, app version, index sequence, backend, and precision.
-4. Run `python tools/validate_network.py`.
-5. Submit the record and a checkpoint proposal through a pull request.
+- For software or data-contract changes, use the pull-request template and include bounded tests.
+- For a genuine numerical range, submit only consecutive committed results from RiemannSearch through the configured anonymous HTTPS contribution service. The service independently recomputes each indexed zero before publication; do not submit numerical data as a manual pull request.
+- The public service does not trust client verification labels. It independently recomputes submitted indexed zeros with FLINT/Arb before automatic publication.
+- Researchers submit anonymously through the HTTPS contribution endpoint. No GitHub account, personal access token, or device sign-in is required. Valid ranges are automatically published after independent server-side FLINT/Arb verification; uncertain submissions are quarantined.
+- Do not edit, estimate, or fabricate numerical results. Never include a personal access token, private key, local database, logs, local notes, machine paths, or unrelated experiment data.
+- A valid range is published automatically after server-side indexed-zero verification and canonical index-continuity checks. Invalid submissions are rejected; uncertain numerical submissions are quarantined and do not advance the checkpoint.
 
-Do not publish personal information, API tokens, private database files, experimental binaries, or unverified data. Use a display name or pseudonym; never add email addresses to record metadata.
-
-Until a secure publishing service and contributor identity policy exist, contributors should submit pull requests rather than write directly to the main branch. A passing validator is a structural check, not a mathematical re-computation.
+Public reading, synchronization, local computation, saving, and export remain available even when the contribution service is offline.

@@ -1,79 +1,40 @@
 # Repository architecture
 
-## Purpose
+The GitHub repository is the only public source for shared progress. Desktop clients fetch the manifest and referenced immutable range records without authentication. They validate schema versions, hashes, exact index strings, consecutive coverage, candidate-generation provenance, and independent Arb verification metadata before displaying a live checkpoint.
 
-This repository is intended to provide a public, reviewable research-data network and static progress dashboard for RiemannSearch. The desktop application is responsible for numerical computation and local persistence. The public repository should contain only records and metadata approved for sharing.
-
-## Current repository structure
+Local computation, persistence, and export remain usable offline and do not depend on the contribution service.
 
 ```text
-.github/
-  ISSUE_TEMPLATE/
-  workflows/
-docs/
-global/
-  checkpoint.json
-records/
-riemann_network/
-schemas/
-tools/
-website/
-  data/
+Desktop computation (e.g. Odlyzko–Schönhage)
+                 |
+                 v
+       local FLINT/Arb recheck
+                 |
+                 v
+      anonymous HTTPS submission
+                 |
+                 v
+central contribution service (owner-configured GitHub App)
+                 |
+                 v
+independent server FLINT/Arb indexed-zero recomputation
+                 |
+          +------+------+
+          |             |
+       verified      uncertain
+          |             |
+          v             v
+ fast-forward push   private quarantine
+          |
+          v
+data/global_manifest.json + data/ranges/
+          |
+          v
+public desktop synchronization and progress site
 ```
 
-- `global/checkpoint.json` contains the current scaffold's checkpoint metadata.
-- `records/` contains immutable research-record JSON files.
-- `schemas/` defines the current scaffold's data contracts.
-- `riemann_network/` provides read-only public access.
-- `tools/` validates the data and generates dashboard data.
-- `website/` is a dependency-free static site.
+The range contract separates candidate generation from verification. The computation backend and algorithm describe how a candidate was found; `algorithm_version` is required for Odlyzko–Schönhage records. The independent verification method at range and result level must identify Arb. The server recomputes the requested indexed zeros with python-flint/Arb and requires each submitted narrow enclosure to contain the corresponding independently recomputed zero. The public repository validator then checks schema, hashes, and consecutive coverage; it does not itself recompute zeros.
 
-## Data flow intended by this scaffold
+The GitHub App is configured once by the repository owner and its private key is held only by the central service. Contributors do not sign in to GitHub. The App receives only repository-scoped Contents write permission and the service uses it to update only `data/ranges/` and `data/global_manifest.json` through a non-forced fast-forward ref update. A concurrent stale publication is rejected rather than overwriting another commit. The canonical manifest remains the only checkpoint authority.
 
-```text
-Desktop local computation
-        |
-        v
-Local database and export
-        |
-        v
-Research record proposal
-        |
-        v
-Pull request and human review
-        |
-        v
-Repository validator and CI
-        |
-        v
-Accepted repository data
-        |
-        v
-Static dashboard build and Pages deployment
-        |
-        v
-Read-only desktop synchronization
-```
-
-Local computation and local persistence must never depend on GitHub availability. Public synchronization is read-only. Publication is a separate action and must not rely on a permanent write credential embedded in the desktop executable.
-
-## Contract alignment is a release gate
-
-The final desktop implementation handoff describes a different canonical network contract:
-
-- `data/global_manifest.json`
-- `data/ranges/`
-- `data/schema/`
-- `progress/`
-
-The files currently in this repository use an earlier `global/checkpoint.json` and `records/` contract. These are not interchangeable. The desktop integration phase must inspect the actual final application code and migrate this repository to one canonical contract before any real app-generated research is published.
-
-The current repository data is an empty scaffold. It is not evidence of completed computation. The approved first required index is 10,000,000,000,000, while the completed global checkpoint is still uninitialized.
-
-## Scientific trust boundaries
-
-The repository validator checks structural integrity, declared verification metadata, sequence continuity, and checkpoint consistency. It does not recompute the zeta function. Reviewers must examine provenance and reproducibility before accepting research data. A finite numerical computation or recheck is not a proof of the Riemann Hypothesis.
-
-## Deployment
-
-GitHub Actions validates data and builds the static site. GitHub Pages must be enabled by a repository owner with **Settings → Pages → Source → GitHub Actions**. See [Repository setup](REPOSITORY_SETUP.md).
+The configured first-required index is `10,000,000,000,000`; the global checkpoint remains null until a range beginning there is independently verified and published. The legacy local range ending at `10,000,000,002,277` has not been imported as accepted global research and does not move the network boundary. Finite numerical work is not a proof of the Riemann Hypothesis.

@@ -2,33 +2,26 @@
 
 ## Scope
 
-This repository contains public research metadata, validation utilities, and a static website. The desktop application source and private user databases are not intended to be stored here.
+This repository contains public research metadata, validation utilities, a static progress site, and the optional central contribution service. Private user databases and local profiles must not be committed.
 
-## No credential required for public use
+## Public use and anonymous contributions
 
-Public research browsing and checkpoint downloads are intended to work without a GitHub account or personal access token. A desktop user must never be asked to paste a GitHub token merely to install the application, synchronize public data, run a local experiment, or save local results.
+Public synchronization, local computation, saving, export, and submission to the configured contribution service do not require GitHub authentication. Contributors do not sign into GitHub, use a personal access token, or establish an individual service session.
 
-The desktop executable must not contain a permanent GitHub credential, GitHub App private key, or server secret. Public reads should use unauthenticated HTTPS with sensible caching. Any future direct-publishing service must hold narrowly scoped GitHub App credentials server-side.
+The desktop must not contain a PAT, GitHub App private key, installation token, or service signing secret. The repository owner's GitHub App private key, installation credential, and service secret belong only in the trusted server's secret store.
+
+## Automatic publication boundary
+
+The contribution service independently recomputes submitted indexed zeros using its server-side FLINT/Arb verifier. Client-provided verification labels, residuals, and hashes are not accepted as proof. A range is published automatically only after the service's deterministic structural, sequence, enclosure, and indexed-zero checks pass.
+
+Invalid submissions are rejected. Numerically uncertain submissions are stored in a bounded, time-limited quarantine and do not advance the checkpoint. If verification or GitHub publication is unavailable, the service fails closed and publishes nothing.
+
+The service uses a repository-scoped GitHub App with Contents write permission and a non-forced fast-forward update. The owner must explicitly configure the App as a bypass actor for the canonical branch's applicable ruleset. Do not grant that bypass to ordinary users. The desktop application never receives the App credentials.
 
 ## Do not publish secrets or private data
 
-Never put any of the following in an issue, pull request, commit, research record, workflow log, or website:
+Never commit GitHub tokens, passwords, private keys, recovery codes, private databases, application profiles, personal contact details, or unredacted diagnostic logs. Use private vulnerability reporting for security issues; do not post exploit details publicly while a vulnerability is unresolved.
 
-- GitHub tokens, passwords, private keys, or recovery codes.
-- Private database files, local application profiles, or unreviewed experiment exports.
-- Personal email addresses, home addresses, account identifiers, or other private contributor information.
-- Diagnostic logs before checking and redacting them.
+## Research integrity
 
-## Reporting a vulnerability
-
-Please do not open a public issue for a suspected vulnerability. Use the repository's **Security** tab and **Report a vulnerability** option if private vulnerability reporting is enabled. If that option is unavailable, contact the repository maintainer through a private channel already known to you and provide only the minimum details needed to reproduce the issue.
-
-Do not attach sensitive files to public issues.
-
-## Maintainer response
-
-The maintainer should acknowledge a private report, assess impact, prepare a fix, and coordinate disclosure after a patched version or mitigation is available. Do not publish exploit details while a vulnerability is unresolved.
-
-## Research-data integrity
-
-A validator pass is a structural check, not an independent mathematical recomputation. Suspected fabricated, altered, or incorrectly described research data should be reported privately to the maintainer for review; do not present finite numerical verification as a proof of the Riemann Hypothesis.
+A passing schema/hash validator is not independent mathematical verification. The contribution service performs indexed-zero recomputation with FLINT/Arb before publication. A finite numerical computation is not a proof of the Riemann Hypothesis.
