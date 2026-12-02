@@ -139,8 +139,10 @@ class RepositoryManifestTests(unittest.TestCase):
 
     def test_website_uses_manifest_and_uninitialized_copy(self):
         script = (ROOT / "progress" / "app.js").read_text(encoding="utf-8")
-        self.assertIn("commits?path=data%2Fglobal_manifest.json&sha=main", script)
-        self.assertIn("raw.githubusercontent.com/${REPOSITORY}/${commit}", script)
+        self.assertIn('fetchJson("data/global_manifest.json")', script)
+        self.assertIn('fetchJson("data/source_commit.json")', script)
+        self.assertIn("fetch(expectedPath", script)
+        self.assertNotIn("api.github.com/repos/", script)
         self.assertIn("Research network awaiting initialization.", script)
         self.assertIn("cache: \"no-store\"", script)
         self.assertIn("parseJsonNoDuplicateKeys", script)
