@@ -63,13 +63,17 @@ Use a persistent disk for the SQLite database. It stores rate-limit counters and
 
 ## Deployment and verification
 
-Install `services/contribution_api/requirements.txt` and run:
+A Render Blueprint is provided in the repository root as `render.yaml`. It defines a single-instance Singapore web service on the paid Starter plan with a 1 GB persistent disk for the SQLite rate-limit and quarantine database. It waits for repository checks before automatic deploys. The Blueprint is infrastructure-as-code only: creating or planning it does not deploy resources. Review the Render plan and recurring costs before approving the first sync.
+
+The Blueprint requests the GitHub App ID, installation ID, and private key as manual secret values. Supply those directly in Render's secure environment-variable UI; do not paste private keys into chat, GitHub files, or desktop settings. Render generates the service secret. After the first deployment, verify the secrets are configured and `/health` reports `contributions_enabled: true`.
+
+For a local run, install `services/contribution_api/requirements.txt` and execute:
 
 ```bash
 uvicorn services.contribution_api.app:app --host 0.0.0.0 --port 8000
 ```
 
-Expose the service only over HTTPS. Configure the hosting platform's trusted-proxy handling so `request.client.host` resolves to the actual client address; do not trust arbitrary client-supplied forwarded headers.
+Expose the service only over HTTPS. Configure trusted-proxy handling for the hosting platform so `request.client.host` resolves to the actual client address; do not trust arbitrary client-supplied forwarded headers. Keep one instance while using SQLite. The service bounds request bodies and permits only one active verification per instance; excess submissions receive a retryable 503 rather than creating an unbounded CPU work queue.
 
 Check:
 
