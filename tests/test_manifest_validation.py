@@ -139,6 +139,10 @@ class RepositoryManifestTests(unittest.TestCase):
 
     def test_website_uses_manifest_and_uninitialized_copy(self):
         script = (ROOT / "progress" / "app.js").read_text(encoding="utf-8")
+        pages_workflow = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+        self.assertIn("public/data/source_commit.json", pages_workflow)
+        self.assertIn("GITHUB_SHA", pages_workflow)
+        self.assertIn("enablement: true", pages_workflow)
         self.assertIn('fetchJson("data/global_manifest.json")', script)
         self.assertIn('fetchJson("data/source_commit.json")', script)
         self.assertIn("fetch(expectedPath", script)
